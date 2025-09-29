@@ -21,6 +21,7 @@ fn run_plugin(plugin_name: &str) -> io::Result<()> {
     create_and_cmd(vec![
         "zellij",
         "plugin",
+        "-s",
         "-f",
         "--",
         &format!(
