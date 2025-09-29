@@ -1,0 +1,7 @@
+
+[workspace]
+members = [
+  "xtask",
+  "zellij-runtime"
+]
+resolver = "3"

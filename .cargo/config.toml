@@ -1,0 +1,4 @@
+
+[alias]
+x = "xtask"
+xtask = "run -p xtask --"
