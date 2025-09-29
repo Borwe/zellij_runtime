@@ -1,1 +1,62 @@
-fn main() {}
+use std::{
+    env::{self},
+    io::{self, stdout},
+    process::{Command, ExitStatus, exit},
+};
+
+fn create_and_cmd(args: Vec<&str>) -> io::Result<ExitStatus> {
+    let mut cmd = Command::new(args[0]);
+
+    cmd.args(args[1..].iter()).stdout(stdout()).status()
+}
+
+fn run_plugin(plugin_name: &str) -> io::Result<ExitStatus> {
+    let dir = env::current_dir()?;
+    create_and_cmd(vec![
+        "zellij",
+        "plugin",
+        "-f",
+        "--",
+        &format!(
+            "file:{}/target/wasm32-wasip1/debug/{plugin_name}.wasm",
+            dir.to_str().unwrap()
+        ),
+    ])
+}
+
+fn run_build_on_zellij_runtime() -> io::Result<()> {
+    let dir = env::current_dir()?;
+    env::set_current_dir("./zellij-runtime").expect("Error: Run from root of workspace");
+    create_and_cmd(vec!["cargo", "build"])?;
+    env::set_current_dir(dir)?;
+    Ok(())
+}
+
+fn build_and_run_async_count() -> io::Result<()> {
+    run_build_on_zellij_runtime()?;
+    run_plugin("async_count")?;
+    Ok(())
+}
+fn build_and_run_count() -> io::Result<()> {
+    run_build_on_zellij_runtime()?;
+    run_plugin("count")?;
+    Ok(())
+}
+
+fn main() {
+    let args: Vec<String> = env::args().into_iter().collect();
+
+    if args.len() != 2 {
+        eprintln!("Need to pass an argument");
+        exit(-1);
+    }
+
+    match args[1].as_str() {
+        "async_count" => build_and_run_async_count().unwrap(),
+        "count" => build_and_run_count().unwrap(),
+        _ => {
+            eprintln!("Not valid arg passed");
+            exit(-1);
+        }
+    }
+}
