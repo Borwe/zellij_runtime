@@ -4,13 +4,19 @@ use std::{
     process::{Command, ExitStatus, exit},
 };
 
-fn create_and_cmd(args: Vec<&str>) -> io::Result<ExitStatus> {
+fn create_and_cmd(args: Vec<&str>) -> io::Result<()> {
     let mut cmd = Command::new(args[0]);
 
-    cmd.args(args[1..].iter()).stdout(stdout()).status()
+    match cmd.args(args[1..].iter()).stdout(stdout()).status() {
+        Ok(x) => match x.success() {
+            true => Ok(()),
+            false => Err(io::Error::from_raw_os_error(-1)),
+        },
+        Err(e) => Err(e),
+    }
 }
 
-fn run_plugin(plugin_name: &str) -> io::Result<ExitStatus> {
+fn run_plugin(plugin_name: &str) -> io::Result<()> {
     let dir = env::current_dir()?;
     create_and_cmd(vec![
         "zellij",
