@@ -50,6 +50,14 @@ fn build_and_run_count() -> io::Result<()> {
     Ok(())
 }
 
+fn show_docs() -> io::Result<()> {
+    let dir = env::current_dir()?;
+    env::set_current_dir("./zellij-runtime").expect("Error: Run from root of workspace");
+    create_and_cmd(vec!["cargo", "doc", "--open"])?;
+    env::set_current_dir(dir)?;
+    Ok(())
+}
+
 fn main() {
     let args: Vec<String> = env::args().into_iter().collect();
 
@@ -61,6 +69,7 @@ fn main() {
     match args[1].as_str() {
         "async_count" => build_and_run_async_count().unwrap(),
         "count" => build_and_run_count().unwrap(),
+        "docs" => show_docs().unwrap(),
         _ => {
             eprintln!("Not valid arg passed");
             exit(-1);
