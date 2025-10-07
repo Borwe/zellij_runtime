@@ -42,16 +42,30 @@ impl Wake for MyWaker {
 
 type Task = Box<dyn Future<Output = ()>>;
 #[used]
-pub static INIT: Once = Once::new();
+static INIT: Once = Once::new();
 #[used]
 //holds tasks that can be run
-pub static mut TASKS: *mut Mutex<HashMap<u32, Task>> = 0 as *mut _;
+static mut TASKS: *mut Mutex<HashMap<u32, Task>> = 0 as *mut _;
 ///contains id of Futures that are ready to be runned
 #[used]
-pub static mut READY_TASKS: *mut Mutex<Vec<u32>> = 0 as *mut _;
+static mut READY_TASKS: *mut Mutex<Vec<u32>> = 0 as *mut _;
 ///contains id and address to where Pinned Future is in memory
 #[used]
-pub static mut NEXT_ID: *mut AtomicU32 = 0 as *mut _;
+static mut NEXT_ID: *mut AtomicU32 = 0 as *mut _;
+
+pub fn init() {
+    INIT.call_once(|| unsafe {
+        if TASKS as usize == 0 {
+            let tasks = Box::new(Mutex::new(HashMap::default()));
+            let ready_tasks = Box::new(Mutex::new(Vec::default()));
+            let next_id = Box::new(AtomicU32::new(0));
+            NEXT_ID = Box::leak(next_id) as *mut _;
+            TASKS = Box::leak(tasks) as *mut _;
+            READY_TASKS = Box::leak(ready_tasks) as *mut _;
+            eprintln!("INIT ASYNC TASKS COMPLETE");
+        }
+    });
+}
 
 fn use_ready_tasks<'a, R, F: FnOnce(MutexGuard<'a, Vec<u32>>) -> R>(func: F) -> Option<R> {
     unsafe {
@@ -85,42 +99,7 @@ fn use_tasks<'a, U, F: FnOnce(MutexGuard<'a, HashMap<u32, Task>>) -> U>(func: F)
 struct ZellijRuntimeWorker {}
 
 impl<'a> ZellijWorker<'a> for ZellijRuntimeWorker {
-    fn on_message(&mut self, message: String, payload: String) {
-        //eprintln!("GOT MESSAGE-{message}");
-        // match message.as_str() {
-        //     SET_TIME => {
-        //         // let wait_time: u32 = payload.parse().unwrap();
-        //         // self.wait_time = wait_time;
-        //     }
-        //     WAKE => {}
-        //     _ => {
-        //         eprintln!("Invalid message recieved by ZellijRuntime Worker");
-        //         return;
-        //     }
-        // }
-
-        // eprintln!("Y0000006666 ready:{}", self.ready_queue.len());
-        // while let Some(id) = self.ready_queue.pop() {
-        //     if let Some(mut fut) = use_tasks(|mut tsks| {
-        //         eprintln!("Y0000005555");
-        //         tsks.remove(&id).unwrap()
-        //     }) {
-        //         let waker: Waker = Arc::new(MyWaker::new(id)).into();
-        //         let mut context = Context::from_waker(&waker);
-
-        //         let mut pinned = unsafe { Pin::new_unchecked(fut.as_mut()) };
-        //         match pinned.as_mut().poll(&mut context) {
-        //             std::task::Poll::Pending => {
-        //                 let _ = use_tasks(|mut tsks| {
-        //                     assert_eq!(tsks.insert(id, fut).is_none(), true);
-        //                 })
-        //                 .unwrap();
-        //             }
-        //             _ => {}
-        //         };
-        //     }
-        // }
-    }
+    fn on_message(&mut self, message: String, payload: String) {}
 }
 
 register_worker!(
@@ -146,18 +125,7 @@ macro_rules! register_async_plugin {
         #[unsafe(no_mangle)]
         fn load() {
             use std::{collections::HashMap, sync::Mutex};
-            use zellij_runtime::prelude::*;
-            INIT.call_once(|| unsafe {
-                if TASKS as usize == 0 {
-                    let tasks = Box::new(Mutex::new(HashMap::default()));
-                    let ready_tasks = Box::new(Mutex::new(Vec::default()));
-                    let next_id = Box::new(core::sync::atomic::AtomicU32::new(0));
-                    NEXT_ID = Box::leak(next_id) as *mut _;
-                    TASKS = Box::leak(tasks) as *mut _;
-                    READY_TASKS = Box::leak(ready_tasks) as *mut _;
-                    eprintln!("SETUP TASKS");
-                }
-            });
+            zellij_runtime::init();
             zellij_tile::shim::subscribe(&[
                 EventType::Timer,
                 EventType::CustomMessage,
@@ -222,8 +190,6 @@ macro_rules! register_async_plugin {
         }
     };
 }
-
-pub fn init() {}
 
 /// Wake the runtime, which handles runtime specific events
 /// , best to be called from the <b>ZellijPlugin::update</b> function
