@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use zellij_runtime::prelude::*;
+use zellij_runtime::{prelude::*, register_async_plugin};
 use zellij_tile::prelude::*;
 
 #[derive(Default)]
@@ -10,7 +10,7 @@ struct State {
 
 impl ZellijPlugin for State {
     fn load(&mut self, _: std::collections::BTreeMap<String, String>) {
-        init(1);
+        self.count = 100;
         spawn(async {
             for i in 0..10 {
                 eprintln!("YO-{i}");
@@ -19,12 +19,10 @@ impl ZellijPlugin for State {
                 sleep(Duration::from_secs(5)).await;
             }
         });
-        self.count = 100;
     }
 
     fn update(&mut self, event: Event) -> bool {
-        self.count = 200;
-        wake(event.clone())
+        true
     }
 
     fn pipe(&mut self, pipe_message: PipeMessage) -> bool {
@@ -36,4 +34,4 @@ impl ZellijPlugin for State {
         println!("{}", self.count);
     }
 }
-register_plugin!(State);
+register_async_plugin!(State);
