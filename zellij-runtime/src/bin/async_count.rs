@@ -11,7 +11,7 @@ struct State {
 impl ZellijPlugin for State {
     fn load(&mut self, _: std::collections::BTreeMap<String, String>) {
         self.count = 100;
-        spawn(async {
+        spawn(get_id(), async {
             for i in 0..10 {
                 eprintln!("YO-{i}");
                 STATE.with_borrow_mut(|s| s.count += 1);

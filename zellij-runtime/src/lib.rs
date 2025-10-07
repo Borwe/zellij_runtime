@@ -237,20 +237,70 @@ pub fn wake(event: Event) -> bool {
     true
 }
 
-/// Spawn a new async activity
-pub fn spawn<F: Future<Output = ()> + 'static>(future: F) {
+/// Returns a new unique id on every call
+/// that can be used when calling spawn with
+pub fn get_id() -> Option<u32> {
     unsafe {
         let id = (*NEXT_ID).load(Ordering::Acquire);
-        let fut = Box::new(future);
-        use_tasks(|mut tsks| {
-            assert_eq!(tsks.insert(id, fut).is_none(), true);
-        })
-        .unwrap();
-        use_ready_tasks(|mut readys| readys.push(id)).unwrap();
-        eprintln!(
-            "ADDED TASK, length: {}",
-            use_ready_tasks(|readys| { readys.len() }).unwrap()
-        );
         (*NEXT_ID).fetch_add(1, Ordering::Release);
+        Some(id)
+    }
+}
+
+/// Spawn a new async activity.
+/// If None is passed as @id parameter then it will be
+/// spawned everytime the call comes as a unique async task.
+/// If you want to only spawn it once, then give it a single id,
+/// by calling the function zellij_runtime::prelude::get_id(),
+/// which returns a unique id, and means that runtime will check if a task
+/// with such an id exists or not, if it does then the task is added to the queue
+/// else nothing happens, even if the _this_ get's called over and over with
+/// the same @id value eg:
+///
+/// self.id = get_id();
+///
+/// spawn(self.id, async {
+///       for i in 0..10 {
+///           eprintln!("YO-{i}");
+///           STATE.with_borrow_mut(|s| s.count += 1);
+///           sleep(Duration::from_secs(5)).await;
+///       }
+///  });
+///
+///  remember to store the id from get_id() to some state, otherwise just calling get_id(),
+///  and passing it directly will be the same as passing None, as you will be passing a new
+///  id everytime.
+pub fn spawn<F: Future<Output = ()> + 'static>(id: Option<u32>, future: F) {
+    unsafe {
+        let mut fut_opt: Option<Box<F>> = None;
+        let mut id_opt: Option<u32> = None;
+        if let Some(id) = id {
+            if id > (*NEXT_ID).load(Ordering::Acquire) {
+                panic!(
+                    "You spawned with a wierd id for your task, get id's from zellij_runtime::get_id"
+                );
+            }
+            if !use_tasks(|tsks| tsks.get(&id).is_some()).unwrap() {
+                fut_opt = Some(Box::new(future));
+                id_opt = Some(id);
+            }
+        } else {
+            let id = (*NEXT_ID).load(Ordering::Acquire);
+            (*NEXT_ID).fetch_add(1, Ordering::Release);
+            id_opt = Some(id);
+        }
+
+        if let Some(fut) = fut_opt {
+            let id = id_opt.unwrap();
+            use_tasks(|mut tsks| {
+                assert_eq!(tsks.insert(id, fut).is_none(), true);
+            })
+            .unwrap();
+            use_ready_tasks(|mut readys| readys.push(id)).unwrap();
+            eprintln!(
+                "ADDED TASK, length: {}",
+                use_ready_tasks(|readys| { readys.len() }).unwrap()
+            );
+        }
     };
 }
