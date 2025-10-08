@@ -1,14 +1,18 @@
 use std::{
+    cell::RefCell,
     collections::HashMap,
     pin::Pin,
+    rc::Rc,
     sync::{
         Arc, Mutex, MutexGuard, Once,
-        atomic::{AtomicU32, Ordering},
+        atomic::{AtomicPtr, AtomicU32, Ordering},
     },
-    task::{Context, Waker},
+    task::{Context, Poll, Waker},
 };
 
-use reactor::{MyWaker, REACTOR_NEXT_ID, REACTOR_WAKES, use_reactor_wakes};
+use reactor::{
+    MyWaker, REACTOR_NEXT_ID, REACTOR_WAKES, WakerTypes, get_reactor_id, use_reactor_wakes,
+};
 use serde::{Deserialize, Serialize};
 use zellij_tile::prelude::*;
 
@@ -330,4 +334,58 @@ pub fn spawn<F: Future<Output = ()> + 'static>(id: Option<u32>, future: F) {
             );
         }
     };
+}
+
+pub struct JoinHandle<T> {
+    fut: Rc<RefCell<Option<Box<dyn Future<Output = ()>>>>>,
+    val: Rc<RefCell<Option<T>>>,
+}
+
+impl<T> JoinHandle<T> {
+    fn new() -> Self {
+        Self {
+            fut: Rc::default(),
+            val: Rc::default(),
+        }
+    }
+    fn set(&mut self, fut: Box<dyn Future<Output = ()>>) {
+        self.fut.borrow_mut().replace(fut);
+    }
+}
+
+impl<T> Future for JoinHandle<T> {
+    type Output = T;
+
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> std::task::Poll<Self::Output> {
+        if let Some(fut) = self.fut.borrow_mut().as_mut() {
+            let fut = unsafe { Pin::new_unchecked((*fut).as_mut()) };
+            if fut.poll(cx) == Poll::Pending {}
+        };
+        if self.val.borrow().is_none() {
+            Poll::Pending
+        } else {
+            unsafe {
+                let brr = self.val.borrow();
+                let ptr_ref = brr.as_ref().unwrap();
+                let val: T = std::mem::transmute_copy(ptr_ref);
+                Poll::Ready(val)
+            }
+        }
+    }
+}
+
+pub fn spawn_in<T: Send + Sync + 'static, F: Future<Output = T> + 'static>(
+    future: F,
+) -> Box<JoinHandle<T>> {
+    let mut handle = Box::new(JoinHandle::new());
+
+    let val = Box::new({
+        let ptr = handle.val.as_ptr();
+        async move {
+            let result = future.await;
+            unsafe { (*ptr) = Some(result) };
+        }
+    });
+    handle.set(val);
+    handle
 }
