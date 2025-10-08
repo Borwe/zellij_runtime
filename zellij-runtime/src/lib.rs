@@ -37,8 +37,30 @@ static mut READY_TASKS: *mut Mutex<Vec<u32>> = 0 as *mut _;
 #[used]
 static mut NEXT_ID: *mut AtomicU32 = 0 as *mut _;
 
+static mut FIRST_BEEPED: bool = false;
+
+/// This function is called before the render function of the plugin
+/// it's work is to make sure it triggers the update function
+/// by setting a timer,
+/// NOTE: User should not call it directly, unless they know
+/// what they are doing
+pub fn first_beep() {
+    unsafe {
+        if !FIRST_BEEPED {
+            FIRST_BEEPED = true;
+            set_timeout(0.01667); // 60fps
+        }
+    }
+}
+
+/// This function is called before the plugin's load
+/// function is called, it does setup of the async runtime
+/// and then subscribes to Timer and CustomMessage
+/// (More might be added later)
+/// NOTE: User should not call it directly, unless they know
+/// what they are doing
 pub fn init() {
-    subscribe(&[EventType::Timer, EventType::CustomMessage, EventType::Key]);
+    subscribe(&[EventType::Timer, EventType::CustomMessage]);
     INIT.call_once(|| unsafe {
         if TASKS as usize == 0 {
             let tasks = Box::new(Mutex::new(HashMap::default()));
@@ -50,7 +72,6 @@ pub fn init() {
             NEXT_ID = Box::leak(next_id) as *mut _;
             TASKS = Box::leak(tasks) as *mut _;
             READY_TASKS = Box::leak(ready_tasks) as *mut _;
-            eprintln!("INIT ASYNC TASKS COMPLETE");
         }
     });
 }
@@ -96,6 +117,8 @@ register_worker!(
     ZELLIJ_RUNTIME_WORKER
 );
 
+/// Registers plugin to use the async runtime, making it possible to
+/// call spawn, and other functions of zellij_runtime
 #[macro_export]
 macro_rules! register_async_plugin {
     ($t:ty) => {
@@ -162,6 +185,7 @@ macro_rules! register_async_plugin {
 
         #[unsafe(no_mangle)]
         pub fn render(rows: i32, cols: i32) {
+            zellij_runtime::first_beep();
             STATE.with(|state| {
                 state.borrow_mut().render(rows as usize, cols as usize);
             });
@@ -175,7 +199,9 @@ macro_rules! register_async_plugin {
 }
 
 /// Wake the runtime, which handles runtime specific events
-/// , best to be called from the <b>ZellijPlugin::update</b> function
+/// , get's called before  the plugin's update function
+/// NOTE: Should never be called by user directly,
+///  unless you know what you are doing
 pub fn wake(event: Event) -> bool {
     match event {
         Event::CustomMessage(x, y) => {
@@ -297,6 +323,7 @@ pub fn spawn<F: Future<Output = ()> + 'static>(id: Option<u32>, future: F) {
             })
             .unwrap();
             use_ready_tasks(|mut readys| readys.push(id)).unwrap();
+            show_self(true);
             eprintln!(
                 "ADDED TASK, length: {}",
                 use_ready_tasks(|readys| { readys.len() }).unwrap()

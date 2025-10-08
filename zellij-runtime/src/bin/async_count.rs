@@ -10,7 +10,6 @@ struct State {
 
 impl ZellijPlugin for State {
     fn load(&mut self, _: std::collections::BTreeMap<String, String>) {
-        self.count = 100;
         spawn(get_id(), async {
             for i in 0..10 {
                 eprintln!("YO-{i}");
@@ -29,7 +28,7 @@ impl ZellijPlugin for State {
     }
 
     fn render(&mut self, rows: usize, cols: usize) {
-        println!("COUNTER THAT COUNTS TO 10");
+        println!("Async counter that counts from 0 to 10");
         println!("{}", self.count);
     }
 }
