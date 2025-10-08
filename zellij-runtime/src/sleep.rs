@@ -1,19 +1,15 @@
 use std::{
-    ops::Deref,
     task::Poll,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use zellij_tile::{
-    prelude::PluginMessage,
-    shim::{self, post_message_to, post_message_to_plugin},
-};
+use zellij_tile::shim::{self};
 
-use crate::{WAKE_FROM_WORKER, ZELLIJ_RUNIME_WORKER_NAME};
+use crate::reactor::{WakerTypes, get_reactor_id, use_reactor_wakes};
 
 struct Sleeper {
-    duration: Duration,
-    started: Duration,
+    duration: u128,
+    started: u128,
 }
 
 impl Future for Sleeper {
@@ -24,12 +20,27 @@ impl Future for Sleeper {
         cx: &mut std::task::Context<'_>,
     ) -> std::task::Poll<Self::Output> {
         let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
-        let left = now.saturating_sub(self.started);
-        match left {
-            Duration::ZERO => Poll::Ready(()),
-            _ => {
-                let secs = left.as_secs_f64();
+        let diff = now.as_millis() - self.started;
+        match diff >= self.duration {
+            true => {
+                // eprintln!(
+                //     "DONE SLEEP START:{} NOW:{} DIFF:{}",
+                //     self.started,
+                //     now.as_millis(),
+                //     diff,
+                // );
+                Poll::Ready(())
+            }
+            false => {
+                let secs = (self.duration - diff) as f64 / 1000.0;
+                // eprintln!("SLEEPING MORE FOR {secs}");
                 shim::set_timeout(secs);
+                let waker = cx.waker().clone();
+                use_reactor_wakes(|mut reacts| {
+                    let id = get_reactor_id();
+                    reacts.insert(id, WakerTypes::Timed(waker))
+                })
+                .unwrap();
                 Poll::Pending
             }
         }
@@ -38,9 +49,8 @@ impl Future for Sleeper {
 
 pub fn sleep(duration: Duration) -> impl Future<Output = ()> {
     let start = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
-    let sleep = Sleeper {
-        duration,
-        started: start,
-    };
-    sleep
+    Sleeper {
+        duration: duration.as_millis(),
+        started: start.as_millis(),
+    }
 }

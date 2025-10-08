@@ -15,7 +15,7 @@ impl ZellijPlugin for State {
             for i in 0..10 {
                 eprintln!("YO-{i}");
                 STATE.with_borrow_mut(|s| s.count += 1);
-                sleep(Duration::from_secs(5)).await;
+                sleep(Duration::from_secs(2)).await;
             }
         });
     }

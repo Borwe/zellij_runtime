@@ -1,21 +1,19 @@
 use std::{
     collections::HashMap,
-    io::Write,
-    pin::{Pin, pin},
-    process::Stdio,
-    ptr::NonNull,
+    pin::Pin,
     sync::{
         Arc, Mutex, MutexGuard, Once,
         atomic::{AtomicU32, Ordering},
     },
-    task::{Context, Wake, Waker},
-    time::Duration,
+    task::{Context, Waker},
 };
 
-use serde::{Deserialize, Serialize, de::Visitor, ser::SerializeSeq};
+use reactor::{MyWaker, REACTOR_NEXT_ID, REACTOR_WAKES, use_reactor_wakes};
+use serde::{Deserialize, Serialize};
 use zellij_tile::prelude::*;
 
 pub mod prelude;
+pub mod reactor;
 pub mod sleep;
 
 pub const ZELLIJ_RUNIME_WORKER_NAME: &'static str = "zellij_runtime";
@@ -25,20 +23,6 @@ const SET_TIME: &'static str = "SET_TIME";
 const WAKE: &'static str = "WAKE";
 ///For when worker wakes up plugin update method
 const WAKE_FROM_WORKER: &'static str = "WAKE_WAKER";
-
-struct MyWaker {
-    id: u32, //id of task
-}
-
-impl MyWaker {
-    fn new(id: u32) -> Self {
-        Self { id }
-    }
-}
-
-impl Wake for MyWaker {
-    fn wake(self: std::sync::Arc<Self>) {}
-}
 
 type Task = Box<dyn Future<Output = ()>>;
 #[used]
@@ -54,11 +38,15 @@ static mut READY_TASKS: *mut Mutex<Vec<u32>> = 0 as *mut _;
 static mut NEXT_ID: *mut AtomicU32 = 0 as *mut _;
 
 pub fn init() {
+    subscribe(&[EventType::Timer, EventType::CustomMessage, EventType::Key]);
     INIT.call_once(|| unsafe {
         if TASKS as usize == 0 {
             let tasks = Box::new(Mutex::new(HashMap::default()));
             let ready_tasks = Box::new(Mutex::new(Vec::default()));
             let next_id = Box::new(AtomicU32::new(0));
+            let reactors = Box::new(Mutex::new(HashMap::default()));
+            REACTOR_NEXT_ID = Box::leak(Box::new(AtomicU32::new(0))) as *mut _;
+            REACTOR_WAKES = Box::leak(reactors) as *mut _;
             NEXT_ID = Box::leak(next_id) as *mut _;
             TASKS = Box::leak(tasks) as *mut _;
             READY_TASKS = Box::leak(ready_tasks) as *mut _;
@@ -126,11 +114,6 @@ macro_rules! register_async_plugin {
         fn load() {
             use std::{collections::HashMap, sync::Mutex};
             zellij_runtime::init();
-            zellij_tile::shim::subscribe(&[
-                EventType::Timer,
-                EventType::CustomMessage,
-                EventType::Key,
-            ]);
             STATE.with(|state| {
                 use std::collections::BTreeMap;
                 use std::convert::TryFrom;
@@ -199,7 +182,24 @@ pub fn wake(event: Event) -> bool {
             eprintln!("GOTTEN-> {x}- {y}");
         }
         Event::Timer(_) => {
-            eprintln!("WOKEN UP BY TIME BABY");
+            use_reactor_wakes(|mut reacts| {
+                //go through all the values, get the one with timer type
+                // and wake them
+                let mut ids_to_remove = Vec::with_capacity(reacts.len());
+                for (k, v) in reacts.iter() {
+                    match v {
+                        reactor::WakerTypes::Timed(waker) => {
+                            waker.wake_by_ref();
+                            ids_to_remove.push(*k);
+                        }
+                    }
+                }
+
+                ids_to_remove.iter().for_each(|id| {
+                    reacts.remove(id);
+                });
+            })
+            .unwrap();
         }
         _ => {}
     };
@@ -262,7 +262,6 @@ pub fn get_id() -> Option<u32> {
 /// spawn(self.id, async {
 ///       for i in 0..10 {
 ///           eprintln!("YO-{i}");
-///           STATE.with_borrow_mut(|s| s.count += 1);
 ///           sleep(Duration::from_secs(5)).await;
 ///       }
 ///  });
@@ -287,6 +286,7 @@ pub fn spawn<F: Future<Output = ()> + 'static>(id: Option<u32>, future: F) {
         } else {
             let id = (*NEXT_ID).load(Ordering::Acquire);
             (*NEXT_ID).fetch_add(1, Ordering::Release);
+            fut_opt = Some(Box::new(future));
             id_opt = Some(id);
         }
 
