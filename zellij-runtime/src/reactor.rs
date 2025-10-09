@@ -23,7 +23,7 @@ impl MyWaker {
 
 impl Wake for MyWaker {
     fn wake(self: std::sync::Arc<Self>) {
-        use_ready_tasks(|mut tsks| {
+        use_ready_tasks(|tsks| {
             tsks.push(self.id);
         })
         .unwrap()
@@ -40,6 +40,7 @@ pub fn get_reactor_id() -> u32 {
 
 pub enum WakerTypes {
     Timed(Waker),
+    Resumed(Waker),
 }
 
 pub(crate) static mut REACTOR_WAKES: *mut Mutex<HashMap<u32, WakerTypes>> = 0 as *mut _;

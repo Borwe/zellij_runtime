@@ -31,7 +31,7 @@ struct State {
 }
 
 impl ZellijPlugin for State {
-    fn load(&mut self, configuration: std::collections::BTreeMap<String, String>) {
+    fn load(&mut self, _: std::collections::BTreeMap<String, String>) {
         subscribe(&vec![EventType::CustomMessage]);
         post_message_to(PluginMessage::new_to_worker("count", "Start", "Hehe"));
     }
@@ -48,11 +48,11 @@ impl ZellijPlugin for State {
         false
     }
 
-    fn pipe(&mut self, pipe_message: PipeMessage) -> bool {
+    fn pipe(&mut self, _pipe_message: PipeMessage) -> bool {
         false
     }
 
-    fn render(&mut self, rows: usize, cols: usize) {
+    fn render(&mut self, _rows: usize, _cols: usize) {
         println!("COUNTER THAT COUNTS TO 10");
         println!("{}", self.output);
     }

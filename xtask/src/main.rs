@@ -1,7 +1,7 @@
 use std::{
     env::{self},
     io::{self, stdout},
-    process::{Command, ExitStatus, exit},
+    process::{Command, exit},
 };
 
 fn create_and_cmd(args: Vec<&str>) -> io::Result<()> {

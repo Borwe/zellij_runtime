@@ -2,4 +2,5 @@ pub use crate::get_id;
 pub use crate::register_async_plugin;
 pub use crate::sleep::sleep;
 pub use crate::spawn;
+pub use crate::update::call_render;
 pub use crate::wake;

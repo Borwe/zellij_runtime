@@ -5,7 +5,7 @@ use std::{
     rc::Rc,
     sync::{
         Arc, Mutex, MutexGuard, Once,
-        atomic::{AtomicPtr, AtomicU32, Ordering},
+        atomic::{AtomicU32, Ordering},
     },
     task::{Context, Poll, Waker},
 };
@@ -14,15 +14,16 @@ use reactor::{
     MyWaker, REACTOR_NEXT_ID, REACTOR_WAKES, WakerTypes, get_reactor_id, use_reactor_wakes,
 };
 use serde::{Deserialize, Serialize};
+use update::RENDER;
 use zellij_tile::prelude::*;
 
 pub mod prelude;
 pub mod reactor;
 pub mod sleep;
+pub mod update;
 
 pub const ZELLIJ_RUNIME_WORKER_NAME: &'static str = "zellij_runtime";
 
-const SET_TIME: &'static str = "SET_TIME";
 //For when plugin wakes up worker
 const WAKE: &'static str = "WAKE";
 ///For when worker wakes up plugin update method
@@ -36,7 +37,7 @@ static INIT: Once = Once::new();
 static mut TASKS: *mut Mutex<HashMap<u32, Task>> = 0 as *mut _;
 ///contains id of Futures that are ready to be runned
 #[used]
-static mut READY_TASKS: *mut Mutex<Vec<u32>> = 0 as *mut _;
+static mut READY_TASKS: *mut Vec<u32> = 0 as *mut _;
 ///contains id and address to where Pinned Future is in memory
 #[used]
 static mut NEXT_ID: *mut AtomicU32 = 0 as *mut _;
@@ -68,7 +69,7 @@ pub fn init() {
     INIT.call_once(|| unsafe {
         if TASKS as usize == 0 {
             let tasks = Box::new(Mutex::new(HashMap::default()));
-            let ready_tasks = Box::new(Mutex::new(Vec::default()));
+            let ready_tasks = Box::new(Vec::default());
             let next_id = Box::new(AtomicU32::new(0));
             let reactors = Box::new(Mutex::new(HashMap::default()));
             REACTOR_NEXT_ID = Box::leak(Box::new(AtomicU32::new(0))) as *mut _;
@@ -80,16 +81,13 @@ pub fn init() {
     });
 }
 
-fn use_ready_tasks<'a, R, F: FnOnce(MutexGuard<'a, Vec<u32>>) -> R>(func: F) -> Option<R> {
+fn use_ready_tasks<'a, R, F: FnOnce(&mut Vec<u32>) -> R>(func: F) -> Option<R> {
     unsafe {
         if READY_TASKS as usize == 0 {
             eprintln!("Plugin wasn't created via zellij_runtime::register_async_plugin");
             None
         } else {
-            match (*READY_TASKS).lock().map(|mut readys| func(readys)) {
-                Ok(u) => Some(u),
-                _ => None,
-            }
+            Some(func((*READY_TASKS).as_mut()))
         }
     }
 }
@@ -112,7 +110,7 @@ fn use_tasks<'a, U, F: FnOnce(MutexGuard<'a, HashMap<u32, Task>>) -> U>(func: F)
 struct ZellijRuntimeWorker {}
 
 impl<'a> ZellijWorker<'a> for ZellijRuntimeWorker {
-    fn on_message(&mut self, message: String, payload: String) {}
+    fn on_message(&mut self, _message: String, _payload: String) {}
 }
 
 register_worker!(
@@ -208,8 +206,34 @@ macro_rules! register_async_plugin {
 ///  unless you know what you are doing
 pub fn wake(event: Event) -> bool {
     match event {
-        Event::CustomMessage(x, y) => {
-            eprintln!("GOTTEN-> {x}- {y}");
+        Event::CustomMessage(x, _y) => {
+            // eprintln!("GOTTEN-> {x}- {y}");
+            use_reactor_wakes(|mut reacts| {
+                //go through all the values, get the one with timer type
+                // and wake them
+                let mut ids_to_remove = Vec::with_capacity(reacts.len());
+                for (k, v) in reacts.iter() {
+                    match v {
+                        reactor::WakerTypes::Resumed(waker) => {
+                            waker.wake_by_ref();
+                            ids_to_remove.push(*k);
+                        }
+                        _ => {}
+                    }
+                }
+
+                ids_to_remove.iter().for_each(|id| {
+                    reacts.remove(id);
+                });
+            })
+            .unwrap();
+
+            //jump straight to render function without
+            // polling futures
+            if x == RENDER {
+                unsafe { FIRST_BEEPED = false };
+                return true;
+            }
         }
         Event::Timer(_) => {
             use_reactor_wakes(|mut reacts| {
@@ -222,6 +246,7 @@ pub fn wake(event: Event) -> bool {
                             waker.wake_by_ref();
                             ids_to_remove.push(*k);
                         }
+                        _ => {}
                     }
                 }
 
@@ -235,11 +260,11 @@ pub fn wake(event: Event) -> bool {
     };
 
     {
-        use_ready_tasks(|mut readys| {
+        use_ready_tasks(|readys| {
             eprintln!("Y0000006666 ready:{}", readys.len());
             while let Some(id) = readys.pop() {
                 if let Some(mut fut) = use_tasks(|mut tsks| {
-                    eprintln!("Y0000005555");
+                    // eprintln!("Y0000005555");
                     tsks.remove(&id).unwrap()
                 }) {
                     let waker: Waker = Arc::new(MyWaker::new(id)).into();
@@ -314,8 +339,7 @@ pub fn spawn<F: Future<Output = ()> + 'static>(id: Option<u32>, future: F) {
                 id_opt = Some(id);
             }
         } else {
-            let id = (*NEXT_ID).load(Ordering::Acquire);
-            (*NEXT_ID).fetch_add(1, Ordering::Release);
+            let id = get_id().unwrap();
             fut_opt = Some(Box::new(future));
             id_opt = Some(id);
         }
@@ -326,7 +350,7 @@ pub fn spawn<F: Future<Output = ()> + 'static>(id: Option<u32>, future: F) {
                 assert_eq!(tsks.insert(id, fut).is_none(), true);
             })
             .unwrap();
-            use_ready_tasks(|mut readys| readys.push(id)).unwrap();
+            use_ready_tasks(|readys| readys.push(id)).unwrap();
             show_self(true);
             eprintln!(
                 "ADDED TASK, length: {}",
@@ -337,55 +361,51 @@ pub fn spawn<F: Future<Output = ()> + 'static>(id: Option<u32>, future: F) {
 }
 
 pub struct JoinHandle<T> {
-    fut: Rc<RefCell<Option<Box<dyn Future<Output = ()>>>>>,
     val: Rc<RefCell<Option<T>>>,
 }
 
 impl<T> JoinHandle<T> {
     fn new() -> Self {
         Self {
-            fut: Rc::default(),
-            val: Rc::default(),
+            val: Rc::new(RefCell::default()),
         }
-    }
-    fn set(&mut self, fut: Box<dyn Future<Output = ()>>) {
-        self.fut.borrow_mut().replace(fut);
     }
 }
 
-impl<T> Future for JoinHandle<T> {
+impl<T: Clone> Future for JoinHandle<T> {
     type Output = T;
 
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> std::task::Poll<Self::Output> {
-        if let Some(fut) = self.fut.borrow_mut().as_mut() {
-            let fut = unsafe { Pin::new_unchecked((*fut).as_mut()) };
-            if fut.poll(cx) == Poll::Pending {}
-        };
         if self.val.borrow().is_none() {
+            post_message_to_plugin(PluginMessage::new_to_plugin(WAKE, WAKE));
+            let waker = cx.waker().clone();
+            use_reactor_wakes(|mut reacts| {
+                let id = get_reactor_id();
+                reacts.insert(id, WakerTypes::Resumed(waker))
+            })
+            .unwrap();
             Poll::Pending
         } else {
-            unsafe {
-                let brr = self.val.borrow();
-                let ptr_ref = brr.as_ref().unwrap();
-                let val: T = std::mem::transmute_copy(ptr_ref);
+            if let Some(refr) = self.val.borrow().as_ref() {
+                let val: T = (*refr).clone();
                 Poll::Ready(val)
+            } else {
+                unreachable!("Should never arrive here");
             }
         }
     }
 }
 
-pub fn spawn_in<T: Send + Sync + 'static, F: Future<Output = T> + 'static>(
+pub fn spawn_in<T: Clone + Sync + 'static, F: Future<Output = T> + 'static>(
     future: F,
 ) -> Box<JoinHandle<T>> {
-    let mut handle = Box::new(JoinHandle::new());
-
-    let val = Box::new({
-        let ptr = handle.val.as_ptr();
+    let handle = Box::new(JoinHandle::<T>::new());
+    spawn(get_id(), {
+        let copy = handle.val.clone();
         async move {
             let result = future.await;
-            unsafe { (*ptr) = Some(result) };
+            copy.borrow_mut().replace(result);
         }
     });
-    handle.set(val);
     handle
 }
