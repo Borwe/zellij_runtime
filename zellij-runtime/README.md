@@ -49,7 +49,7 @@ spawn(self.id, async {
 This function creates an async task and stores it to be made progress evertime the `update` function
 get's called, that is when the reactor also wakes up sleeping tasks too.
 
-### For more examples checkout this [directory](./zellij-runtime/src/bin)
+### For more examples checkout this [directory](./src/bin)
 
 ## Extra Async functions available or to be made available for ease of use inside `zellij_runtime::prelude::`
 
