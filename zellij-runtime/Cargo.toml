@@ -2,6 +2,12 @@
 name = "zellij-runtime"
 version = "0.0.1"
 edition = "2024"
+authors = ["Brian Orwe <brian.orwe@gmail.com"]
+description = "An async runtime for zellij plugins"
+license = "MIT"
+repository = "https://github.com/Borwe/zellij_runtime/"
+keywords = ["zellij_runtime", "zellij", "async"]
+categories = ["development-tools"]
 
 [dependencies]
 serde = {version = "1.0.228", features=["derive"]}
