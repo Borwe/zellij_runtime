@@ -58,6 +58,12 @@ fn show_docs() -> io::Result<()> {
     Ok(())
 }
 
+fn show_list() {
+    println!("Here are the current examples runnable via `cargo x [name]`:");
+    println!("async_count => A rust async implementation of dual counters");
+    println!("count => A normal implementaiton of a rust plugin counter");
+}
+
 fn main() {
     let args: Vec<String> = env::args().into_iter().collect();
 
@@ -70,6 +76,7 @@ fn main() {
         "async_count" => build_and_run_async_count().unwrap(),
         "count" => build_and_run_count().unwrap(),
         "docs" => show_docs().unwrap(),
+        "--list" => show_list(),
         _ => {
             eprintln!("Not valid arg passed");
             exit(-1);

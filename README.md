@@ -16,3 +16,25 @@ Most of the information I gained for writing Async runtimes comes from this [boo
 
 ### Implementation 
 The actual implementation and information is a crate located [here](./zellij-runtime)
+
+### Info
+This repo has examples of plugins that can be started by running:
+```bash
+cargo x [plugin_name]
+```
+
+`[plugin_name]` being anything from the list of plugins that can be shown by running:
+```bash
+cargo x --list
+```
+
+eg:
+```bash
+cargo x async_count
+```
+
+The code that belonds the the plugin examples is located here [here](./zellij-runtime/src/bin).
+The plugins are in their respective names in that directory, eg: `async_count.rs` is for `async_count`
+
+## LICENSE
+This project uses the MIT License.
