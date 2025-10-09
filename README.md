@@ -36,5 +36,8 @@ cargo x async_count
 The code that belonds the the plugin examples is located here [here](./zellij-runtime/src/bin).
 The plugins are in their respective names in that directory, eg: `async_count.rs` is for `async_count`
 
+## Contributions
+Contributions are welcome
+
 ## LICENSE
 This project uses the MIT License.
