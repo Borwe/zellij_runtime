@@ -396,6 +396,8 @@ impl<T: Clone> Future for JoinHandle<T> {
     }
 }
 
+/// Spawns an awaitable async task, the async function passed into it
+/// must be Clonable be Syncable
 pub fn spawn_in<T: Clone + Sync + 'static, F: Future<Output = T> + 'static>(
     future: F,
 ) -> Box<JoinHandle<T>> {

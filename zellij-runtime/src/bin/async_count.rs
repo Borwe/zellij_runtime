@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use zellij_runtime::{prelude::*, register_async_plugin, spawn_in};
+use zellij_runtime::prelude::*;
 use zellij_tile::prelude::*;
 
 #[derive(Default)]

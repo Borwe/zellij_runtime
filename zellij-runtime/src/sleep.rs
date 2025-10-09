@@ -47,6 +47,7 @@ impl Future for Sleeper {
     }
 }
 
+/// Non-blocking sleep for a Duration provided
 pub fn sleep(duration: Duration) -> impl Future<Output = ()> {
     let start = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
     Sleeper {
