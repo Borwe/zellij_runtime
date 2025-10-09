@@ -53,14 +53,14 @@ get's called, that is when the reactor also wakes up sleeping tasks too.
 
 ## Extra Async functions available or to be made available for ease of use inside `zellij_runtime::prelude::`
 
-[x] get_id => get custom id to be used for spawning tasks with `spawn`
-[x] register_async_plugin => macro to register a plugin as being async
-[x] sleep => Asynchronously sleep without blocking async task
-[x] spawn => Spawn a task
-[x] spawn_in => spawn a async concurrent task, that can return a value that implements `Clone` trait
-[x] call_render => Make the state get rendered before going ahead to next procedure
-[ ] listen => Not implmented yet, a way to asynchronously listen for events
-[ ] web_request => Not implemented yet, a way to asynchronously make web request
-[ ] read_file => Not implemented yet, a way to asynchronously read a file
-[ ] write_file => Not implemented yet, a way to asynchronously write a file
-[ ] ...more might be added
+- [x] get_id => get custom id to be used for spawning tasks with `spawn`
+- [x] register_async_plugin => macro to register a plugin as being async
+- [x] sleep => Asynchronously sleep without blocking async task
+- [x] spawn => Spawn a task
+- [x] spawn_in => spawn a async concurrent task, that can return a value that implements `Clone` trait
+- [x] call_render => Make the state get rendered before going ahead to next procedure
+- [ ] listen => Not implmented yet, a way to asynchronously listen for events
+- [ ] web_request => Not implemented yet, a way to asynchronously make web request
+- [ ] read_file => Not implemented yet, a way to asynchronously read a file
+- [ ] write_file => Not implemented yet, a way to asynchronously write a file
+- [ ] ...more might be added
