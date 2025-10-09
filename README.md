@@ -5,7 +5,7 @@
 Currently writing zellij plugins doesn't have an async rust like way of doing
 async, and we can't really use `tokio` directly, as it comes with alot of
 uncompatible ways of running inside wasm plugins which use the `wasip1` currently
-in zellij.
+in zellij mostly compatibility issues with the reactor and how zellij plugins operate .
 
 Also this project was an interesting endevour on implementing an async runtime from
 scratch in rust, just to see if I could do it, especially for zellij plugin's which
