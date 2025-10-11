@@ -20,7 +20,7 @@ impl ZellijPlugin for State {
                 for _ in 0..20 {
                     STATE.with_borrow_mut(|s| s.count2 += 1);
                     call_render().await;
-                    sleep(Duration::from_secs(1)).await;
+                    sleep(Duration::from_millis(300)).await;
                 }
                 "DONE With Count2".to_string()
             });
@@ -28,15 +28,20 @@ impl ZellijPlugin for State {
                 for _ in 0..10 {
                     STATE.with_borrow_mut(|s| s.count += 1);
                     call_render().await;
-                    sleep(Duration::from_secs(2)).await;
+                    sleep(Duration::from_millis(600)).await;
                 }
                 "Done with Count1".to_string()
             });
-            let (count_result, count2_fut_result) = futures::join!(count_fut, count2_fut);
+
+            let count2_fut_result = count2_fut.await;
+            eprintln!("GOTEN: {count2_fut_result}");
+
+            // let (count_fut_result, count2_fut_result) = futures::join!(count_fut, count2_fut);
             STATE.with_borrow_mut(|s| {
                 s.count2_result = count2_fut_result;
-                s.count_result = count_result;
+                // s.count_result = count_fut_result;
             });
+            call_render().await;
         });
     }
 

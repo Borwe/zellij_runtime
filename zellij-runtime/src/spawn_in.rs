@@ -1,5 +1,6 @@
 use std::{
     cell::RefCell,
+    marker::PhantomData,
     pin::Pin,
     rc::Rc,
     task::{Context, Poll},
@@ -13,14 +14,16 @@ use crate::{
 
 pub struct JoinHandle<T> {
     fut: RefCell<Vec<Task>>,
-    val: Rc<RefCell<Option<T>>>,
+    val: &'static mut usize,
+    typ: PhantomData<T>,
 }
 
 impl<T> JoinHandle<T> {
-    fn new(fut: Box<dyn Future<Output = ()>>, val: Rc<RefCell<Option<T>>>) -> Self {
+    fn new(fut: Box<dyn Future<Output = ()>>, val: &'static mut usize) -> Self {
         Self {
             fut: RefCell::new(vec![fut]),
             val,
+            typ: PhantomData,
         }
     }
 }
@@ -43,22 +46,14 @@ impl<T: Clone> Future for JoinHandle<T> {
             });
             return Poll::Pending;
         }
-        if self.val.borrow().is_none() {
-            //post_message_to_plugin(PluginMessage::new_to_plugin(WAKE, WAKE));
-            let waker = cx.waker().clone();
-            use_reactor_wakes(|mut reacts| {
-                let id = get_reactor_id();
-                reacts.insert(id, WakerTypes::Resumed(waker))
-            })
-            .unwrap();
-            Poll::Pending
+
+        //get T from pointer to pointer to T
+        if *self.val != 0 {
+            let ptr_loc = unsafe { Box::from_raw(*self.val as *mut T) };
+            let refr = unsafe { (*self.val as *mut T).as_ref().unwrap().clone() };
+            Poll::Ready(refr)
         } else {
-            if let Some(refr) = self.val.borrow().as_ref() {
-                let val: T = (*refr).clone();
-                Poll::Ready(val)
-            } else {
-                unreachable!("Should never arrive here");
-            }
+            Poll::Pending
         }
     }
 }
@@ -67,17 +62,21 @@ impl<T: Clone> Future for JoinHandle<T> {
 /// , the async function passed into it must be Clonable and be Syncable.
 pub fn spawn_in<T: Default + Clone + Sync + 'static, F: Future<Output = T> + 'static>(
     future: F,
-) -> JoinHandle<T> {
-    let rc = Rc::<RefCell<Option<T>>>::default();
-    let handle = JoinHandle::new(
+) -> Box<JoinHandle<T>> {
+    let bx = Box::leak(Box::<usize>::new(0));
+    let loc = bx as *mut usize;
+    let handle = Box::new(JoinHandle::new(
         {
-            let copy = rc.clone().clone();
             Box::new(async move {
-                let result = future.await;
-                copy.borrow_mut().replace(result);
+                let result = Box::new(future.await);
+                let leaked = Box::leak(result);
+                unsafe {
+                    let loc_ref = loc.as_mut().unwrap();
+                    *loc_ref = core::ptr::from_mut(leaked).addr();
+                }
             })
         },
-        rc,
-    );
+        bx,
+    ));
     handle
 }
