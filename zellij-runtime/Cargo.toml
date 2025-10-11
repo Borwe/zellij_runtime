@@ -1,6 +1,6 @@
 [package]
 name = "zellij-runtime"
-version = "0.0.2"
+version = "0.0.3"
 edition = "2024"
 authors = ["Brian Orwe <brian.orwe@gmail.com"]
 description = "An async runtime for zellij plugins"
