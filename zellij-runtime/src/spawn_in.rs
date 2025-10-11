@@ -2,24 +2,19 @@ use std::{
     cell::RefCell,
     marker::PhantomData,
     pin::Pin,
-    rc::Rc,
     task::{Context, Poll},
 };
 
-use crate::{
-    Task,
-    reactor::{WakerTypes, get_reactor_id},
-    spawn, use_reactor_wakes,
-};
+use crate::{Task, spawn};
 
 pub struct JoinHandle<T> {
     fut: RefCell<Vec<Task>>,
-    val: &'static mut usize,
+    val: *mut usize,
     typ: PhantomData<T>,
 }
 
 impl<T> JoinHandle<T> {
-    fn new(fut: Box<dyn Future<Output = ()>>, val: &'static mut usize) -> Self {
+    fn new(fut: Box<dyn Future<Output = ()>>, val: *mut usize) -> Self {
         Self {
             fut: RefCell::new(vec![fut]),
             val,
@@ -48,12 +43,15 @@ impl<T: Clone> Future for JoinHandle<T> {
         }
 
         //get T from pointer to pointer to T
-        if *self.val != 0 {
-            let ptr_loc = unsafe { Box::from_raw(*self.val as *mut T) };
-            let refr = unsafe { (*self.val as *mut T).as_ref().unwrap().clone() };
-            Poll::Ready(refr)
-        } else {
-            Poll::Pending
+        unsafe {
+            if *self.val != 0 {
+                let refr = (*self.val as *mut T).as_ref().unwrap().clone();
+                _ = Box::from_raw(self.val);
+                _ = Box::from_raw(*self.val as *mut T);
+                Poll::Ready(refr)
+            } else {
+                Poll::Pending
+            }
         }
     }
 }
@@ -76,7 +74,7 @@ pub fn spawn_in<T: Default + Clone + Sync + 'static, F: Future<Output = T> + 'st
                 }
             })
         },
-        bx,
+        loc,
     ));
     handle
 }
