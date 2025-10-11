@@ -1,18 +1,14 @@
 use std::{
-    cell::RefCell,
     collections::HashMap,
     pin::Pin,
-    rc::Rc,
     sync::{
         Arc, Mutex, MutexGuard, Once,
         atomic::{AtomicU32, Ordering},
     },
-    task::{Context, Poll, Waker},
+    task::{Context, Waker},
 };
 
-use reactor::{
-    MyWaker, REACTOR_NEXT_ID, REACTOR_WAKES, WakerTypes, get_reactor_id, use_reactor_wakes,
-};
+use reactor::{MyWaker, REACTOR_NEXT_ID, REACTOR_WAKES, use_reactor_wakes};
 use serde::{Deserialize, Serialize};
 use update::RENDER;
 use zellij_tile::prelude::*;
@@ -20,6 +16,7 @@ use zellij_tile::prelude::*;
 pub mod prelude;
 pub mod reactor;
 pub mod sleep;
+pub mod spawn_in;
 pub mod update;
 
 pub const ZELLIJ_RUNIME_WORKER_NAME: &'static str = "zellij_runtime";
@@ -222,7 +219,7 @@ pub fn wake(event: Event) -> bool {
             // straight to render func, also skip initiating
             // update function belonging to plugin
             if x == RENDER {
-                eprintln!("FORCE RENDER");
+                // eprintln!("FORCE RENDER");
                 post_message_to_plugin(PluginMessage::new_to_plugin(WAKE, WAKE));
                 return true;
             }
@@ -346,56 +343,4 @@ pub fn spawn<F: Future<Output = ()> + 'static>(id: Option<u32>, future: F) {
         }
         post_message_to_plugin(PluginMessage::new_to_plugin(WAKE, WAKE));
     };
-}
-
-pub struct JoinHandle<T> {
-    val: Rc<RefCell<Option<T>>>,
-}
-
-impl<T> JoinHandle<T> {
-    fn new() -> Self {
-        Self {
-            val: Rc::new(RefCell::default()),
-        }
-    }
-}
-
-impl<T: Clone> Future for JoinHandle<T> {
-    type Output = T;
-
-    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> std::task::Poll<Self::Output> {
-        if self.val.borrow().is_none() {
-            post_message_to_plugin(PluginMessage::new_to_plugin(WAKE, WAKE));
-            let waker = cx.waker().clone();
-            use_reactor_wakes(|mut reacts| {
-                let id = get_reactor_id();
-                reacts.insert(id, WakerTypes::Resumed(waker))
-            })
-            .unwrap();
-            Poll::Pending
-        } else {
-            if let Some(refr) = self.val.borrow().as_ref() {
-                let val: T = (*refr).clone();
-                Poll::Ready(val)
-            } else {
-                unreachable!("Should never arrive here");
-            }
-        }
-    }
-}
-
-/// Spawns an awaitable async task, the async function passed into it
-/// must be Clonable be Syncable
-pub fn spawn_in<T: Clone + Sync + 'static, F: Future<Output = T> + 'static>(
-    future: F,
-) -> Box<JoinHandle<T>> {
-    let handle = Box::new(JoinHandle::<T>::new());
-    spawn(get_id(), {
-        let copy = handle.val.clone();
-        async move {
-            let result = future.await;
-            copy.borrow_mut().replace(result);
-        }
-    });
-    handle
 }

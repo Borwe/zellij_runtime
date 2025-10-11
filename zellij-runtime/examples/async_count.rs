@@ -32,8 +32,7 @@ impl ZellijPlugin for State {
                 }
                 "Done with Count1".to_string()
             });
-            let count_result = count_fut.await;
-            let count2_fut_result = count2_fut.await;
+            let (count_result, count2_fut_result) = futures::join!(count_fut, count2_fut);
             STATE.with_borrow_mut(|s| {
                 s.count2_result = count2_fut_result;
                 s.count_result = count_result;
@@ -42,7 +41,7 @@ impl ZellijPlugin for State {
     }
 
     fn update(&mut self, _event: Event) -> bool {
-        true
+        false
     }
 
     fn pipe(&mut self, _pipe_message: PipeMessage) -> bool {

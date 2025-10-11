@@ -19,7 +19,6 @@ impl Future for CallRender {
         cx: &mut std::task::Context<'_>,
     ) -> std::task::Poll<Self::Output> {
         if !self.0 {
-            post_message_to_plugin(PluginMessage::new_to_plugin(RENDER, RENDER));
             let waker = cx.waker().clone();
             use_reactor_wakes(|mut reacts| {
                 let id = get_reactor_id();
@@ -27,6 +26,7 @@ impl Future for CallRender {
             })
             .unwrap();
             self.get_mut().0 = true;
+            post_message_to_plugin(PluginMessage::new_to_plugin(RENDER, RENDER));
             Poll::Pending
         } else {
             Poll::Ready(())

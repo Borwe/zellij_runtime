@@ -25,7 +25,7 @@ fn run_plugin(plugin_name: &str) -> io::Result<()> {
         "-f",
         "--",
         &format!(
-            "file:{}/target/wasm32-wasip1/debug/{plugin_name}.wasm",
+            "file:{}/target/wasm32-wasip1/debug/examples/{plugin_name}.wasm",
             dir.to_str().unwrap()
         ),
     ])
@@ -34,7 +34,7 @@ fn run_plugin(plugin_name: &str) -> io::Result<()> {
 fn run_build_on_zellij_runtime() -> io::Result<()> {
     let dir = env::current_dir()?;
     env::set_current_dir("./zellij-runtime").expect("Error: Run from root of workspace");
-    create_and_cmd(vec!["cargo", "build"])?;
+    create_and_cmd(vec!["cargo", "build", "--examples"])?;
     env::set_current_dir(dir)?;
     Ok(())
 }
