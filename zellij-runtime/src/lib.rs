@@ -42,22 +42,6 @@ static mut READY_TASKS: *mut Vec<u32> = 0 as *mut _;
 #[used]
 static mut NEXT_ID: *mut AtomicU32 = 0 as *mut _;
 
-static mut FIRST_BEEPED: bool = false;
-
-/// This function is called before the render function of the plugin
-/// it's work is to make sure it triggers the update function
-/// by setting a timer,
-/// NOTE: User should not call it directly, unless they know
-/// what they are doing
-pub fn first_beep() {
-    unsafe {
-        if !FIRST_BEEPED {
-            FIRST_BEEPED = true;
-            set_timeout(0.01667); // 60fps
-        }
-    }
-}
-
 /// This function is called before the plugin's load
 /// function is called, it does setup of the async runtime
 /// and then subscribes to Timer and CustomMessage
@@ -165,8 +149,11 @@ macro_rules! register_async_plugin {
                 let protobuf_event: ProtobufEvent =
                     ProtobufEvent::decode(protobuf_bytes.as_slice()).unwrap();
                 let event: zellij_tile::prelude::Event = protobuf_event.try_into().unwrap();
-                zellij_runtime::wake(event.clone());
-                state.borrow_mut().update(event)
+                if zellij_runtime::wake(event.clone()) {
+                    return true;
+                } else {
+                    state.borrow_mut().update(event)
+                }
             })
         }
 
@@ -201,6 +188,9 @@ macro_rules! register_async_plugin {
 
 /// Wake the runtime, which handles runtime specific events
 /// , get's called before  the plugin's update function
+/// returns true if it should skip the plugins update function call
+/// and jump straight to render, false if let the update function of the
+/// plugin to be processed
 /// NOTE: Should never be called by user directly,
 ///  unless you know what you are doing
 pub fn wake(event: Event) -> bool {
@@ -227,10 +217,11 @@ pub fn wake(event: Event) -> bool {
             })
             .unwrap();
 
-            //jump straight to render function without
-            // polling futures
+            //if we get render incident then we skip
+            // continuing execution of futures, jump
+            // straight to render func, also skip initiating
+            // update function belonging to plugin
             if x == RENDER {
-                unsafe { FIRST_BEEPED = false };
                 return true;
             }
         }
@@ -283,12 +274,7 @@ pub fn wake(event: Event) -> bool {
             }
         });
     }
-    post_message_to(PluginMessage::new_to_worker(
-        ZELLIJ_RUNIME_WORKER_NAME,
-        WAKE,
-        WAKE,
-    ));
-    true
+    false
 }
 
 /// Returns a new unique id on every call
