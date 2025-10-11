@@ -187,7 +187,6 @@ macro_rules! register_async_plugin {
 
         #[unsafe(no_mangle)]
         pub fn render(rows: i32, cols: i32) {
-            zellij_runtime::first_beep();
             STATE.with(|state| {
                 state.borrow_mut().render(rows as usize, cols as usize);
             });
@@ -352,11 +351,12 @@ pub fn spawn<F: Future<Output = ()> + 'static>(id: Option<u32>, future: F) {
             .unwrap();
             use_ready_tasks(|readys| readys.push(id)).unwrap();
             show_self(true);
-            eprintln!(
-                "ADDED TASK, length: {}",
-                use_ready_tasks(|readys| { readys.len() }).unwrap()
-            );
+            // eprintln!(
+            //     "ADDED TASK, length: {}",
+            //     use_ready_tasks(|readys| { readys.len() }).unwrap()
+            // );
         }
+        post_message_to_plugin(PluginMessage::new_to_plugin(WAKE, WAKE));
     };
 }
 
