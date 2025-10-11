@@ -222,6 +222,8 @@ pub fn wake(event: Event) -> bool {
             // straight to render func, also skip initiating
             // update function belonging to plugin
             if x == RENDER {
+                eprintln!("FORCE RENDER");
+                post_message_to_plugin(PluginMessage::new_to_plugin(WAKE, WAKE));
                 return true;
             }
         }
@@ -251,7 +253,7 @@ pub fn wake(event: Event) -> bool {
 
     {
         use_ready_tasks(|readys| {
-            eprintln!("Y0000006666 ready:{}", readys.len());
+            // eprintln!("Y0000006666 ready:{}", readys.len());
             while let Some(id) = readys.pop() {
                 if let Some(mut fut) = use_tasks(|mut tsks| {
                     // eprintln!("Y0000005555");

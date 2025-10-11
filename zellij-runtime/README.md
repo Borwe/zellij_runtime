@@ -59,7 +59,8 @@ get's called, that is when the reactor also wakes up sleeping tasks too.
 - [x] spawn => Spawn a task
 - [x] spawn_in => spawn a async concurrent task, that can return a value that implements `Clone` trait
 - [x] call_render => Make the state get rendered before going ahead to next procedure
-- [ ] listen => Not implmented yet, a way to asynchronously listen for events
+- [ ] listen_event => Not implmented yet, a way to asynchronously listen for events
+- [ ] listen_pipe => Not implmented yet, a way to asynchronously listen for piped messages
 - [ ] web_request => Not implemented yet, a way to asynchronously make web request
 - [ ] read_file => Not implemented yet, a way to asynchronously read a file
 - [ ] write_file => Not implemented yet, a way to asynchronously write a file
