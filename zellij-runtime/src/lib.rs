@@ -13,6 +13,8 @@ use serde::{Deserialize, Serialize};
 use update::RENDER;
 use zellij_tile::prelude::*;
 
+use crate::reactor::WakerTypes;
+
 pub mod listen;
 pub mod prelude;
 pub mod reactor;
@@ -192,62 +194,88 @@ macro_rules! register_async_plugin {
 /// NOTE: Should never be called by user directly,
 ///  unless you know what you are doing
 pub fn wake(event: Event) -> bool {
-    match event {
-        Event::CustomMessage(x, _y) => {
-            // eprintln!("GOTTEN-> {x}- {y}");
-            use_reactor_wakes(|mut reacts| {
-                //go through all the values, get the one with timer type
-                // and wake them
-                let mut ids_to_remove = Vec::with_capacity(reacts.len());
-                for (k, v) in reacts.iter() {
-                    match v {
-                        reactor::WakerTypes::Resumed(waker) => {
-                            waker.wake_by_ref();
-                            ids_to_remove.push(*k);
+    {
+        let event = event.clone();
+        match event {
+            Event::CustomMessage(x, _y) => {
+                // eprintln!("GOTTEN-> {x}- {y}");
+                use_reactor_wakes(|mut reacts| {
+                    //go through all the values, get the one with timer type
+                    // and wake them
+                    let mut ids_to_remove = Vec::with_capacity(reacts.len());
+                    for (k, v) in reacts.iter() {
+                        match v {
+                            reactor::WakerTypes::Resumed(waker) => {
+                                waker.wake_by_ref();
+                                ids_to_remove.push(*k);
+                            }
+                            _ => {}
                         }
-                        _ => {}
                     }
+
+                    ids_to_remove.iter().for_each(|id| {
+                        reacts.remove(id);
+                    });
+                })
+                .unwrap();
+
+                //if we get render incident then we skip
+                // continuing execution of futures, jump
+                // straight to render func, also skip initiating
+                // update function belonging to plugin
+                if x == RENDER {
+                    // eprintln!("FORCE RENDER");
+                    post_message_to_plugin(PluginMessage::new_to_plugin(WAKE, WAKE));
+                    return true;
                 }
-
-                ids_to_remove.iter().for_each(|id| {
-                    reacts.remove(id);
-                });
-            })
-            .unwrap();
-
-            //if we get render incident then we skip
-            // continuing execution of futures, jump
-            // straight to render func, also skip initiating
-            // update function belonging to plugin
-            if x == RENDER {
-                // eprintln!("FORCE RENDER");
-                post_message_to_plugin(PluginMessage::new_to_plugin(WAKE, WAKE));
-                return true;
             }
-        }
-        Event::Timer(_) => {
-            use_reactor_wakes(|mut reacts| {
-                //go through all the values, get the one with timer type
-                // and wake them
-                let mut ids_to_remove = Vec::with_capacity(reacts.len());
-                for (k, v) in reacts.iter() {
-                    match v {
-                        reactor::WakerTypes::Timed(waker) => {
-                            waker.wake_by_ref();
-                            ids_to_remove.push(*k);
+            Event::Timer(_) => {
+                use_reactor_wakes(|mut reacts| {
+                    //go through all the values, get the one with timer type
+                    // and wake them
+                    let mut ids_to_remove = Vec::with_capacity(reacts.len());
+                    for (k, v) in reacts.iter() {
+                        match v {
+                            reactor::WakerTypes::Timed(waker) => {
+                                waker.wake_by_ref();
+                                ids_to_remove.push(*k);
+                            }
+                            _ => {}
                         }
-                        _ => {}
                     }
-                }
 
-                ids_to_remove.iter().for_each(|id| {
-                    reacts.remove(id);
-                });
-            })
-            .unwrap();
-        }
-        _ => {}
-    };
+                    ids_to_remove.iter().for_each(|id| {
+                        reacts.remove(id);
+                    });
+                })
+                .unwrap();
+            }
+            _ => {}
+        };
+    }
+
+    //wake reactors that are listeners
+    {
+        let event_copy = event.clone();
+        use_reactor_wakes(|mut reacts| {
+            let mut ids_to_remove = Vec::with_capacity(reacts.len());
+            for (k, v) in reacts.iter() {
+                match v {
+                    WakerTypes::Listened(waker, val) => {
+                        val.borrow_mut().replace(event_copy.clone());
+                        ids_to_remove.push(*k);
+                        waker.wake_by_ref();
+                    }
+                    _ => {}
+                };
+            }
+
+            ids_to_remove.iter().for_each(|id| {
+                reacts.remove(id).unwrap();
+            });
+        })
+        .unwrap();
+    }
 
     {
         use_ready_tasks(|readys| {

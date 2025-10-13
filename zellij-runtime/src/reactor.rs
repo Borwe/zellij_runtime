@@ -1,11 +1,10 @@
 use std::{
-    collections::HashMap,
-    sync::{
-        Mutex, MutexGuard,
-        atomic::{AtomicU32, Ordering},
-    },
-    task::{Wake, Waker},
+    cell::RefCell, collections::HashMap, rc::Rc, sync::{
+        atomic::{AtomicU32, Ordering}, Mutex, MutexGuard
+    }, task::{Wake, Waker}
 };
+
+use zellij_tile::prelude::Event;
 
 use crate::use_ready_tasks;
 
@@ -41,6 +40,7 @@ pub fn get_reactor_id() -> u32 {
 pub enum WakerTypes {
     Timed(Waker),
     Resumed(Waker),
+    Listened(Waker, Rc<RefCell<Option<Event>>>)
 }
 
 pub(crate) static mut REACTOR_WAKES: *mut Mutex<HashMap<u32, WakerTypes>> = 0 as *mut _;
